@@ -38,7 +38,7 @@ import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 
-@Plugin(id = "smaintenance", name = "sMaintenance", version = "0.1.1",
+@Plugin(id = "smaintenance", name = "sMaintenance", version = "0.2.0",
         description = "Maintenance mode for the network", authors = {"ScypterV"},
         dependencies = {
                 @com.velocitypowered.api.plugin.Dependency(id = "luckperms", optional = true),
@@ -74,17 +74,7 @@ public final class SMaintenanceVelocity {
         loadConfig();
         store = new ProxyStateStore(dir.resolve("data.json"));
         actions = new VelocityActions(this);
-        List<Integer> marks = new ArrayList<Integer>();
-        for (String s : config.getList("warning-marks")) {
-            try {
-                marks.add(Integer.parseInt(s));
-            } catch (NumberFormatException ignored) {
-            }
-        }
-        long[] warn = new long[marks.size()];
-        for (int i = 0; i < warn.length; i++) {
-            warn[i] = marks.get(i);
-        }
+        long[] warn = marks("warning-marks");
         ProxyData data = store.load();
         java.util.Set<String> initial = new java.util.LinkedHashSet<String>(config.getList("bypass-groups"));
         initial.addAll(data.bypassGroups);
@@ -100,6 +90,7 @@ public final class SMaintenanceVelocity {
                 return System.currentTimeMillis();
             }
         }, data, actions, warn, config.getString("default-reason", "Technical works"));
+        configureMaintenance();
         pm.setBypassGroups(groups);
         pm.setGroupBypass(id -> extras.inBypassGroup(id));
         notifier = new Notifier(r -> server.getScheduler().buildTask(this, r).schedule(), m -> logger.warn(m),
@@ -160,9 +151,7 @@ public final class SMaintenanceVelocity {
                 logger.warn("Bad recurring entry \"{}\": {}", line, e.getMessage());
             }
         }
-        String zone = config.getString("timezone", "");
-        java.util.TimeZone tz = zone.isEmpty() ? java.util.TimeZone.getDefault() : java.util.TimeZone.getTimeZone(zone);
-        return new RecurringRunner(list, tz, config.getInt("recurring-lead-seconds", 300) * 1000L);
+        return new RecurringRunner(list, timeZone(), config.getInt("recurring-lead-seconds", 300) * 1000L);
     }
 
     private void checkUpdates() {
@@ -172,7 +161,7 @@ public final class SMaintenanceVelocity {
         final String slug = config.getString("modrinth-slug", "smaintenance");
         server.getScheduler().buildTask(this, () -> {
             String latest = UpdateChecker.fetchLatest(slug);
-            if (UpdateChecker.isNewer("0.1.1", latest)) {
+            if (UpdateChecker.isNewer("0.2.0", latest)) {
                 logger.info("A new sMaintenance version is available: {}", latest);
             }
         }).schedule();
@@ -180,6 +169,34 @@ public final class SMaintenanceVelocity {
 
     private void reload() {
         loadConfig();
+        configureMaintenance();
+    }
+
+    private void configureMaintenance() {
+        long[] endMarks = config.getString("end-warning-marks", null) == null ? new long[]{300, 60} : marks("end-warning-marks");
+        pm.configureEnd(endMarks, "wait".equalsIgnoreCase(config.getString("on-timer-end", "open")));
+        pm.setTimeZone(timeZone());
+        pm.setOverdueText(() -> messages.plain("overdue-time-left", "-"));
+    }
+
+    private java.util.TimeZone timeZone() {
+        String zone = config.getString("timezone", "");
+        return zone.isEmpty() ? java.util.TimeZone.getDefault() : java.util.TimeZone.getTimeZone(zone);
+    }
+
+    private long[] marks(String key) {
+        List<Long> marks = new ArrayList<Long>();
+        for (String s : config.getList(key)) {
+            try {
+                marks.add(Long.parseLong(s));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        long[] out = new long[marks.size()];
+        for (int i = 0; i < out.length; i++) {
+            out[i] = marks.get(i);
+        }
+        return out;
     }
 
     private void loadConfig() {

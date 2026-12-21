@@ -41,6 +41,7 @@ import java.util.LinkedHashSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TimeZone;
 
 public final class PaperRuntime {
     public final JavaPlugin plugin;
@@ -60,6 +61,7 @@ public final class PaperRuntime {
     public final BypassGroups groups;
     public final com.scypter.smaintenance.core.history.HistoryLog history;
     public volatile String updateLatest;
+    public final com.scypter.smaintenance.paper.gui.ChatInput chatInput;
     public final com.scypter.smaintenance.paper.gui.GuiMenu gui;
     public final Extras extras;
     public final Notifier notifier;
@@ -82,7 +84,8 @@ public final class PaperRuntime {
         }
         reloadMessages();
         this.history = new com.scypter.smaintenance.core.history.HistoryLog(data.history, 50);
-        this.gui = new com.scypter.smaintenance.paper.gui.GuiMenu(this);
+        this.chatInput = new com.scypter.smaintenance.paper.gui.ChatInput(this);
+        this.gui = new com.scypter.smaintenance.paper.gui.GuiMenu(this, chatInput);
         java.util.Set<String> initialGroups = new LinkedHashSet<String>(plugin.getConfig().getStringList("bypass-groups"));
         initialGroups.addAll(data.bypassGroups);
         this.groups = new BypassGroups(new ArrayList<String>(initialGroups), new Runnable() {
@@ -121,16 +124,38 @@ public final class PaperRuntime {
                 return PaperRuntime.this.messages;
             }
         });
-        List<Integer> marks = plugin.getConfig().getIntegerList("warning-marks");
-        long[] warn = new long[marks.size()];
-        for (int i = 0; i < warn.length; i++) {
-            warn[i] = marks.get(i);
-        }
+        long[] warn = marks("warning-marks");
         this.manager = new MaintenanceManager(new TimeSource() {
             public long now() {
                 return System.currentTimeMillis();
             }
         }, data.state, new PaperMaintenanceListener(this), warn);
+        configureEnd();
+    }
+
+    private long[] marks(String key) {
+        List<Integer> marks = plugin.getConfig().getIntegerList(key);
+        long[] out = new long[marks.size()];
+        for (int i = 0; i < out.length; i++) {
+            out[i] = marks.get(i);
+        }
+        return out;
+    }
+
+    private void configureEnd() {
+        manager.configureEnd(marks("end-warning-marks"), "wait".equalsIgnoreCase(plugin.getConfig().getString("on-timer-end", "open")));
+    }
+
+    public void reload() {
+        plugin.reloadConfig();
+        reloadMessages();
+        configureEnd();
+        gui.reload();
+    }
+
+    public TimeZone timeZone() {
+        String zone = plugin.getConfig().getString("timezone", "");
+        return zone.isEmpty() ? TimeZone.getDefault() : TimeZone.getTimeZone(zone);
     }
 
     public void reloadMessages() {
@@ -202,7 +227,7 @@ public final class PaperRuntime {
         long left = s.getEndAt() > 0 ? Math.max(0, s.getEndAt() - System.currentTimeMillis()) : 0;
         Map<String, String> m = new HashMap<String, String>();
         m.put("reason", reason);
-        m.put("time_left", s.getEndAt() > 0 ? TimeFormatter.format(left) : "-");
+        m.put("time_left", s.isOverdue() ? messages.plain("overdue-time-left", "-") : s.getEndAt() > 0 ? TimeFormatter.format(left) : "-");
         m.put("enabled_by", s.getEnabledBy() == null ? "-" : s.getEnabledBy());
         m.put("end_time", s.getEndAt() > 0 ? new Date(s.getEndAt()).toString() : "-");
         m.put("server", plugin.getServer().getName());

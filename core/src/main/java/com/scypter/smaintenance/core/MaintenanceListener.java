@@ -14,4 +14,13 @@ public interface MaintenanceListener {
     void onWarning(long remainingMillis);
 
     void onChanged();
+
+    default void onEndWarning(long remainingMillis) {
+    }
+
+    default void onOverdue(MaintenanceState state) {
+    }
+
+    default void onEdited(MaintenanceState state, String by, String what) {
+    }
 }

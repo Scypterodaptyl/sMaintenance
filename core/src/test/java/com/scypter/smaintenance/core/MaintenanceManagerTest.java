@@ -26,6 +26,9 @@ class MaintenanceManagerTest {
             public void onScheduleCancelled() { events.add("cancel"); }
             public void onWarning(long left) { events.add("warn" + left / 1000); }
             public void onChanged() { }
+            public void onEndWarning(long left) { events.add("end" + left / 1000); }
+            public void onOverdue(MaintenanceState s) { events.add("overdue"); }
+            public void onEdited(MaintenanceState s, String by, String what) { events.add("edit:" + by); }
         }, new long[]{60, 10, 5});
     }
 
@@ -116,5 +119,63 @@ class MaintenanceManagerTest {
         int count = 0;
         for (String e : events) if (e.equals("warn60")) count++;
         assertEquals(1, count);
+    }
+
+    @Test void waitKeepsClosedUntilAdminActs() {
+        m.configureEnd(new long[]{}, true);
+        m.enable("admin", 10_000, "x");
+        now += 10_000;
+        m.tick();
+        m.tick();
+        assertTrue(m.isEnabled());
+        assertTrue(m.snapshot().isOverdue());
+        assertEquals(java.util.Arrays.asList("on", "overdue"), events);
+        assertTrue(m.extend("bob", 5_000));
+        assertFalse(m.snapshot().isOverdue());
+        assertEquals(5_000, m.timeLeft());
+        now += 5_000;
+        m.tick();
+        assertTrue(m.disable("bob"));
+        assertFalse(m.snapshot().isOverdue());
+    }
+
+    @Test void endWarningsFireOnceAndRearm() {
+        m.configureEnd(new long[]{300, 60}, false);
+        m.enable("admin", 300_000, "x");
+        m.tick();
+        assertFalse(events.contains("end300"));
+        now += 240_000;
+        m.tick();
+        m.tick();
+        assertEquals(1, java.util.Collections.frequency(events, "end60"));
+        m.setTimeLeft("admin", 301_000);
+        now += 1_000;
+        m.tick();
+        assertTrue(events.contains("end300"));
+    }
+
+    @Test void setTimeLeftReplacesAndClears() {
+        assertFalse(m.setTimeLeft("a", 1_000));
+        m.enable("admin", 0, "x");
+        assertTrue(m.setTimeLeft("a", 40_000));
+        assertEquals(40_000, m.timeLeft());
+        assertTrue(m.setTimeLeft("a", 0));
+        assertEquals(0, m.snapshot().getEndAt());
+        assertTrue(events.contains("edit:a"));
+    }
+
+    @Test void shortenNeverReachesTheEnd() {
+        m.enable("admin", 600_000, "x");
+        assertFalse(m.shorten("a", 600_000));
+        assertEquals(600_000, m.timeLeft());
+        assertTrue(m.shorten("a", 599_000));
+        assertEquals(1_000, m.timeLeft());
+    }
+
+    @Test void setReasonOnlyWhileEnabled() {
+        assertFalse(m.setReason("a", "new"));
+        m.enable("admin", 0, "x");
+        assertTrue(m.setReason("a", "new"));
+        assertEquals("new", m.snapshot().getReason());
     }
 }

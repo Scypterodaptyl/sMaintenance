@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.scypter.smaintenance.core.message.Messages;
 import com.scypter.smaintenance.core.state.MaintenanceState;
+import com.scypter.smaintenance.core.time.StartTime;
 import com.scypter.smaintenance.core.time.TimeFormatter;
 import com.scypter.smaintenance.core.time.TimeParser;
 import com.scypter.smaintenance.paper.PaperRuntime;
@@ -27,7 +28,7 @@ import java.util.Map;
 import java.util.UUID;
 
 public final class MaintCommand implements CommandExecutor, TabCompleter {
-    private static final List<String> SUB = Arrays.asList("on", "off", "status", "schedule", "cancel", "extend", "whitelist", "history", "gui", "reload");
+    private static final List<String> SUB = Arrays.asList("on", "off", "status", "schedule", "cancel", "extend", "time", "reason", "whitelist", "history", "gui", "reload");
     private static final List<String> WL = Arrays.asList("add", "remove", "list", "clear", "import", "addgroup", "removegroup");
     private static final List<String> TIMES = Arrays.asList("10m", "30m", "1h", "2h", "1d");
 
@@ -62,6 +63,8 @@ public final class MaintCommand implements CommandExecutor, TabCompleter {
             if (sub.equals("schedule")) return schedule(s, a);
             if (sub.equals("cancel")) return cancel(s);
             if (sub.equals("extend")) return extend(s, a);
+            if (sub.equals("time")) return time(s, a);
+            if (sub.equals("reason")) return reason(s, a);
             if (sub.equals("whitelist")) return whitelist(s, a);
             if (sub.equals("reload")) return reload(s);
             if (sub.equals("history")) return history(s, a);
@@ -137,7 +140,7 @@ public final class MaintCommand implements CommandExecutor, TabCompleter {
             send(s, "usage", Messages.ph());
             return true;
         }
-        long delay = TimeParser.parseMillis(a[1]);
+        long delay = StartTime.parseDelay(a[1], System.currentTimeMillis(), rt.timeZone());
         long duration = 0;
         int reasonFrom = 2;
         if (a.length > 2 && isTime(a[2])) {
@@ -153,7 +156,7 @@ public final class MaintCommand implements CommandExecutor, TabCompleter {
     private boolean cancel(CommandSender s) {
         if (!can(s, "schedule")) return true;
         if (!rt.manager.cancelSchedule()) {
-            send(s, "not-enabled", Messages.ph());
+            send(s, "no-schedule", Messages.ph());
         } else {
             send(s, "schedule-cancelled", Messages.ph());
         }
@@ -167,10 +170,35 @@ public final class MaintCommand implements CommandExecutor, TabCompleter {
             return true;
         }
         long add = TimeParser.parseMillis(a[1]);
-        if (rt.manager.extend(add)) {
+        if (rt.manager.extend(s.getName(), add)) {
             send(s, "extended", Messages.ph("time_left", TimeFormatter.format(rt.manager.timeLeft())));
         } else {
             send(s, "not-enabled", Messages.ph());
+        }
+        return true;
+    }
+
+    private boolean time(CommandSender s, String[] a) {
+        if (!can(s, "toggle")) return true;
+        if (a.length < 2) {
+            send(s, "usage", Messages.ph());
+            return true;
+        }
+        long left = a[1].equalsIgnoreCase("none") ? 0 : TimeParser.parseMillis(a[1]);
+        if (!rt.manager.setTimeLeft(s.getName(), left)) {
+            send(s, "status-off", Messages.ph());
+        } else {
+            send(s, left > 0 ? "time-set" : "time-cleared", Messages.ph("time_left", TimeFormatter.format(left)));
+        }
+        return true;
+    }
+
+    private boolean reason(CommandSender s, String[] a) {
+        if (!can(s, "toggle")) return true;
+        if (rt.manager.setReason(s.getName(), join(a, 1))) {
+            send(s, "reason-set", rt.placeholders(rt.manager.snapshot()));
+        } else {
+            send(s, "status-off", Messages.ph());
         }
         return true;
     }
@@ -190,9 +218,7 @@ public final class MaintCommand implements CommandExecutor, TabCompleter {
             return true;
         }
         for (com.scypter.smaintenance.core.history.HistoryEntry e : entries) {
-            send(s, "history-line", Messages.ph("time", new java.util.Date(e.at).toString(), "server", String.valueOf(e.scope),
-                    "enabled_by", String.valueOf(e.by), "reason", e.reason == null || e.reason.isEmpty() ? "-" : e.reason,
-                    "time_left", e.durationMs > 0 ? TimeFormatter.format(e.durationMs) : "-"));
+            send(s, "history-line", e.placeholders(rt.messages));
         }
         return true;
     }
@@ -201,15 +227,17 @@ public final class MaintCommand implements CommandExecutor, TabCompleter {
         if (!(s instanceof Player)) {
             return true;
         }
-        if (!can(s, "toggle")) return true;
+        if (!com.scypter.smaintenance.paper.gui.GuiMenu.canOpen((Player) s)) {
+            send(s, "no-permission", Messages.ph());
+            return true;
+        }
         rt.gui.open((Player) s);
         return true;
     }
 
     private boolean reload(CommandSender s) {
         if (!can(s, "reload")) return true;
-        rt.plugin.reloadConfig();
-        rt.reloadMessages();
+        rt.reload();
         send(s, "reloaded", Messages.ph());
         return true;
     }
@@ -333,6 +361,9 @@ public final class MaintCommand implements CommandExecutor, TabCompleter {
             filter(out, WL, a[1]);
         } else if (a.length == 2 && (first.equals("on") || first.equals("schedule") || first.equals("extend"))) {
             filter(out, TIMES, a[1]);
+        } else if (a.length == 2 && first.equals("time")) {
+            filter(out, TIMES, a[1]);
+            filter(out, Arrays.asList("none"), a[1]);
         } else if (a.length == 3 && first.equals("schedule")) {
             filter(out, TIMES, a[2]);
         } else if (a.length == 3 && first.equals("whitelist") && a[1].equalsIgnoreCase("remove")) {

@@ -39,7 +39,7 @@ public final class ProxyCommandHandler {
     }
 
     private static final List<String> TOP = Arrays.asList("list", "status", "history", "schedule", "whitelist", "reload", "global");
-    private static final List<String> ACTIONS = Arrays.asList("on", "off", "status", "cancel", "extend");
+    private static final List<String> ACTIONS = Arrays.asList("on", "off", "status", "cancel", "extend", "time", "reason");
     private static final List<String> WL = Arrays.asList("add", "remove", "list", "clear", "addgroup", "removegroup");
     private static final List<String> TIMES = Arrays.asList("10m", "30m", "1h", "2h", "1d");
 
@@ -191,9 +191,7 @@ public final class ProxyCommandHandler {
             return;
         }
         for (com.scypter.smaintenance.core.history.HistoryEntry e : entries) {
-            send(s, "history-line", Messages.ph("time", new java.util.Date(e.at).toString(), "server", String.valueOf(e.scope),
-                    "enabled_by", String.valueOf(e.by), "reason", e.reason == null || e.reason.isEmpty() ? "-" : e.reason,
-                    "time_left", e.durationMs > 0 ? TimeFormatter.format(e.durationMs) : "-"));
+            send(s, "history-line", e.placeholders(messages.get()));
         }
     }
 
@@ -249,7 +247,7 @@ public final class ProxyCommandHandler {
             if (m.cancelSchedule()) {
                 send(s, "schedule-cancelled", Messages.ph());
             } else {
-                send(s, "not-enabled", Messages.ph());
+                send(s, "no-schedule", Messages.ph());
             }
         } else if (act.equals("extend")) {
             if (!can(s, "toggle")) return;
@@ -257,10 +255,29 @@ public final class ProxyCommandHandler {
                 send(s, "proxy-usage", Messages.ph());
                 return;
             }
-            if (m.extend(TimeParser.parseMillis(a[2]))) {
+            if (m.extend(s.name(), TimeParser.parseMillis(a[2]))) {
                 send(s, "extended", Messages.ph("time_left", TimeFormatter.format(m.timeLeft())));
             } else {
                 send(s, "not-enabled", Messages.ph());
+            }
+        } else if (act.equals("time")) {
+            if (!can(s, "toggle")) return;
+            if (a.length < 3) {
+                send(s, "proxy-usage", Messages.ph());
+                return;
+            }
+            long left = a[2].equalsIgnoreCase("none") ? 0 : TimeParser.parseMillis(a[2]);
+            if (!m.setTimeLeft(s.name(), left)) {
+                send(s, "status-off", pm.placeholders(scope));
+            } else {
+                send(s, left > 0 ? "time-set" : "time-cleared", Messages.ph("time_left", TimeFormatter.format(left)));
+            }
+        } else if (act.equals("reason")) {
+            if (!can(s, "toggle")) return;
+            if (m.setReason(s.name(), join(a, 2))) {
+                send(s, "reason-set", pm.placeholders(scope));
+            } else {
+                send(s, "status-off", pm.placeholders(scope));
             }
         } else {
             send(s, "proxy-usage", Messages.ph());
@@ -268,7 +285,7 @@ public final class ProxyCommandHandler {
     }
 
     private void schedule(CommandSource s, String scope, String[] a) {
-        long delay = TimeParser.parseMillis(a[2]);
+        long delay = pm.parseStartDelay(a[2]);
         long duration = 0;
         int from = 3;
         if (a.length > 3 && isTime(a[3])) {
@@ -361,6 +378,9 @@ public final class ProxyCommandHandler {
             filter(out, WL, a[2]);
         } else if (a.length == 3 && (first.equals("schedule") || a[1].equalsIgnoreCase("on") || a[1].equalsIgnoreCase("extend"))) {
             filter(out, TIMES, a[2]);
+        } else if (a.length == 3 && a[1].equalsIgnoreCase("time")) {
+            filter(out, TIMES, a[2]);
+            filter(out, Arrays.asList("none"), a[2]);
         } else if (a.length == 4 && first.equals("whitelist") && a[2].equalsIgnoreCase("remove")) {
             if (s.has("smaintenance.command.whitelist") && containsIgnoreCase(scopes, a[1])) {
                 filter(out, new ArrayList<String>(pm.whitelist(a[1]).entries().values()), a[3]);

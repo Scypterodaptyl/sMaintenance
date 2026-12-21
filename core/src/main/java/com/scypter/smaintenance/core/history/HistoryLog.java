@@ -19,6 +19,19 @@ public final class HistoryLog {
         }
     }
 
+    public synchronized void close(String scope, long at, String by) {
+        for (int i = backing.size() - 1; i >= 0; i--) {
+            HistoryEntry e = backing.get(i);
+            if (scope.equals(e.scope)) {
+                if (e.endedAt == 0) {
+                    e.endedAt = at;
+                    e.endedBy = by;
+                }
+                return;
+            }
+        }
+    }
+
     public synchronized List<HistoryEntry> last(int n) {
         List<HistoryEntry> out = new ArrayList<HistoryEntry>();
         for (int i = backing.size() - 1; i >= 0 && out.size() < n; i--) {

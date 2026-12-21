@@ -13,7 +13,6 @@ import org.bukkit.plugin.java.JavaPlugin;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.TimeZone;
 import java.util.Set;
 
 public final class SMaintenancePaper extends JavaPlugin {
@@ -39,6 +38,7 @@ public final class SMaintenancePaper extends JavaPlugin {
         PingRegistrar.register(runtime);
         getServer().getPluginManager().registerEvents(new FreezeListener(runtime), this);
         getServer().getPluginManager().registerEvents(runtime.gui, this);
+        getServer().getPluginManager().registerEvents(runtime.chatInput, this);
         com.scypter.smaintenance.api.SMaintenanceAPI.init(runtime);
         if (getServer().getPluginManager().getPlugin("PlaceholderAPI") != null) {
             com.scypter.smaintenance.paper.papi.PapiSupport.enable(runtime);
@@ -66,6 +66,7 @@ public final class SMaintenancePaper extends JavaPlugin {
                     }
                 });
                 rt.showCountdown();
+                rt.gui.refresh();
             }
         }, 20L);
     }
@@ -79,9 +80,7 @@ public final class SMaintenancePaper extends JavaPlugin {
                 getLogger().warning("Bad 'recurring' entry \"" + line + "\": " + e.getMessage());
             }
         }
-        String zone = getConfig().getString("timezone", "");
-        TimeZone tz = zone.isEmpty() ? TimeZone.getDefault() : TimeZone.getTimeZone(zone);
-        return new RecurringRunner(list, tz, getConfig().getLong("recurring-lead-seconds", 300) * 1000L);
+        return new RecurringRunner(list, runtime.timeZone(), getConfig().getLong("recurring-lead-seconds", 300) * 1000L);
     }
 
     private void checkUpdates() {

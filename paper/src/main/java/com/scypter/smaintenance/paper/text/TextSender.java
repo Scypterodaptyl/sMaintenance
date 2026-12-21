@@ -11,6 +11,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class TextSender {
     private final BukkitAudiences audiences;
     private final LegacyComponentSerializer legacy;
+    private final NativeText nativeText = NativeText.find();
 
     public TextSender(JavaPlugin plugin, boolean hex) {
         this.audiences = BukkitAudiences.create(plugin);
@@ -23,6 +24,12 @@ public final class TextSender {
 
     public void message(CommandSender to, Component c) {
         audiences.sender(to).sendMessage(c);
+    }
+
+    public void clickable(CommandSender to, Component c) {
+        if (nativeText == null || !nativeText.send(to, c)) {
+            message(to, c);
+        }
     }
 
     public void title(Player p, Component title, Component subtitle) {

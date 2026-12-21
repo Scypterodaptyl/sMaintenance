@@ -87,6 +87,33 @@ public final class VelocityActions implements ProxyListener {
         }
     }
 
+    @Override
+    public void onEndWarning(String scope, long remainingMillis) {
+        endMessage(scope, "end-warning", Messages.ph("scope", " (" + scope + ")", "time_left", TimeFormatter.format(remainingMillis)));
+    }
+
+    @Override
+    public void onOverdue(String scope, MaintenanceState state) {
+        plugin.notifier().overdue(scope);
+        endMessage(scope, "end-overdue", Messages.ph("scope", " (" + scope + ")"));
+    }
+
+    @Override
+    public void onEdited(String scope, MaintenanceState state, String by, String what) {
+        plugin.notifier().edited(scope, by, what);
+    }
+
+    private void endMessage(String scope, String key, Map<String, String> ph) {
+        Component text = plugin.messages().get(key, ph);
+        Component withButtons = text.append(plugin.messages().raw("end-buttons", Messages.ph("command", "/maint " + scope)));
+        for (Player p : plugin.server().getAllPlayers()) {
+            if (p.hasPermission("smaintenance.notify")) {
+                p.sendMessage(p.hasPermission("smaintenance.command.toggle") ? withButtons : text);
+            }
+        }
+        plugin.server().getConsoleCommandSource().sendMessage(text);
+    }
+
     public void onChanged() {
         plugin.server().getScheduler().buildTask(plugin, new Runnable() {
             public void run() {

@@ -81,6 +81,7 @@ public final class PaperMaintenanceListener implements MaintenanceListener {
     public void onDisabled(MaintenanceState s, boolean automatic, String by) {
         final Map<String, String> ph = Messages.ph("player", by == null ? "-" : by);
         final String key = automatic ? "disabled-auto" : "disabled";
+        rt.history.close(SCOPE, System.currentTimeMillis(), automatic ? null : by);
         rt.notifier.disabled(SCOPE, automatic, by);
         rt.tasks.runMain(new Runnable() {
             public void run() {
@@ -112,6 +113,41 @@ public final class PaperMaintenanceListener implements MaintenanceListener {
                     rt.text.title(p, rt.messages.raw("warning", ph), Component.empty());
                     SoundPlayer.play(p, "BLOCK_NOTE_BLOCK_PLING", "BLOCK_NOTE_PLING", "NOTE_PLING");
                 }
+            }
+        });
+    }
+
+    @Override
+    public void onEndWarning(long remainingMillis) {
+        endMessage("end-warning", Messages.ph("scope", "", "time_left", TimeFormatter.format(remainingMillis)));
+    }
+
+    @Override
+    public void onOverdue(MaintenanceState s) {
+        rt.notifier.overdue(SCOPE);
+        endMessage("end-overdue", Messages.ph("scope", ""));
+    }
+
+    @Override
+    public void onEdited(MaintenanceState s, String by, String what) {
+        rt.notifier.edited(SCOPE, by, what);
+    }
+
+    private void endMessage(String key, Map<String, String> ph) {
+        final Component text = rt.messages.get(key, ph);
+        final Component buttons = rt.messages.raw("end-buttons", Messages.ph("command", "/maint"));
+        rt.tasks.runMain(new Runnable() {
+            public void run() {
+                for (Player p : rt.plugin.getServer().getOnlinePlayers()) {
+                    if (p.hasPermission("smaintenance.notify")) {
+                        if (p.hasPermission("smaintenance.command.toggle")) {
+                            rt.text.clickable(p, text.append(buttons));
+                        } else {
+                            rt.text.message(p, text);
+                        }
+                    }
+                }
+                rt.text.message(rt.plugin.getServer().getConsoleSender(), text);
             }
         });
     }

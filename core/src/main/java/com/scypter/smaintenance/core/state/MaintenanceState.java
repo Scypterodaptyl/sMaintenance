@@ -5,6 +5,7 @@ public final class MaintenanceState {
     private String reason;
     private String enabledBy;
     private long endAt;
+    private boolean overdue;
     private long scheduledStart;
     private long scheduledDuration;
     private String scheduledReason;
@@ -18,6 +19,8 @@ public final class MaintenanceState {
     public void setEnabledBy(String v) { enabledBy = v; }
     public long getEndAt() { return endAt; }
     public void setEndAt(long v) { endAt = v; }
+    public boolean isOverdue() { return overdue; }
+    public void setOverdue(boolean v) { overdue = v; }
     public long getScheduledStart() { return scheduledStart; }
     public void setScheduledStart(long v) { scheduledStart = v; }
     public long getScheduledDuration() { return scheduledDuration; }
@@ -33,6 +36,7 @@ public final class MaintenanceState {
         c.reason = reason;
         c.enabledBy = enabledBy;
         c.endAt = endAt;
+        c.overdue = overdue;
         c.scheduledStart = scheduledStart;
         c.scheduledDuration = scheduledDuration;
         c.scheduledReason = scheduledReason;

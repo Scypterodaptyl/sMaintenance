@@ -27,6 +27,10 @@ public final class ProxyMaintenance {
     private final Map<String, MaintenanceManager> managers = new LinkedHashMap<String, MaintenanceManager>();
     private final Map<String, Whitelist> whitelists = new LinkedHashMap<String, Whitelist>();
     private final com.scypter.smaintenance.core.history.HistoryLog history;
+    private long[] endWarningSeconds = new long[0];
+    private boolean waitAtEnd;
+    private volatile java.util.TimeZone timeZone = java.util.TimeZone.getDefault();
+    private volatile java.util.function.Supplier<String> overdueText = () -> "-";
     private volatile BypassCheck groupBypass;
     private volatile com.scypter.smaintenance.core.luckperms.BypassGroups bypassGroups;
 
@@ -63,6 +67,26 @@ public final class ProxyMaintenance {
         return history;
     }
 
+    public synchronized void configureEnd(long[] warningSeconds, boolean wait) {
+        this.endWarningSeconds = warningSeconds;
+        this.waitAtEnd = wait;
+        for (MaintenanceManager m : managers.values()) {
+            m.configureEnd(warningSeconds, wait);
+        }
+    }
+
+    public void setTimeZone(java.util.TimeZone tz) {
+        this.timeZone = tz;
+    }
+
+    public void setOverdueText(java.util.function.Supplier<String> text) {
+        this.overdueText = text;
+    }
+
+    public long parseStartDelay(String text) {
+        return com.scypter.smaintenance.core.time.StartTime.parseDelay(text, time.now(), timeZone);
+    }
+
     public void changed() {
         listener.onChanged();
     }
@@ -85,12 +109,19 @@ public final class ProxyMaintenance {
                     history.add(new com.scypter.smaintenance.core.history.HistoryEntry(time.now(), scope, s.getEnabledBy(), s.getReason(), s.getEndAt() > 0 ? s.getEndAt() - time.now() : 0));
                     listener.onEnabled(scope, s);
                 }
-                public void onDisabled(MaintenanceState s, boolean auto, String by) { listener.onDisabled(scope, s, auto, by); }
+                public void onDisabled(MaintenanceState s, boolean auto, String by) {
+                    history.close(scope, time.now(), auto ? null : by);
+                    listener.onDisabled(scope, s, auto, by);
+                }
+                public void onEndWarning(long left) { listener.onEndWarning(scope, left); }
+                public void onOverdue(MaintenanceState s) { listener.onOverdue(scope, s); }
+                public void onEdited(MaintenanceState s, String by, String what) { listener.onEdited(scope, s, by, what); }
                 public void onScheduled(MaintenanceState s) { listener.onScheduled(scope, s); }
                 public void onScheduleCancelled() { listener.onScheduleCancelled(scope); }
                 public void onWarning(long left) { listener.onWarning(scope, left); }
                 public void onChanged() { listener.onChanged(); }
             }, warningSeconds);
+            m.configureEnd(endWarningSeconds, waitAtEnd);
             managers.put(scope, m);
         }
         return m;
@@ -214,7 +245,7 @@ public final class ProxyMaintenance {
         long left = s.getEndAt() > 0 ? Math.max(0, s.getEndAt() - time.now()) : 0;
         Map<String, String> m = new HashMap<String, String>();
         m.put("reason", reason);
-        m.put("time_left", s.getEndAt() > 0 ? TimeFormatter.format(left) : "-");
+        m.put("time_left", s.isOverdue() ? overdueText.get() : s.getEndAt() > 0 ? TimeFormatter.format(left) : "-");
         m.put("enabled_by", s.getEnabledBy() == null ? "-" : s.getEnabledBy());
         m.put("end_time", s.getEndAt() > 0 ? new Date(s.getEndAt()).toString() : "-");
         m.put("server", scope);

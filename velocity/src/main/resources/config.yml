@@ -4,6 +4,8 @@ default-reason: "Technical works"
 fallback-servers: [lobby]
 closed-server-action: move
 warning-marks: [300, 60, 30, 10, 5, 4, 3, 2, 1]
+on-timer-end: open
+end-warning-marks: [300, 60]
 show-real-online: false
 notify-cooldown-seconds: 30
 bypass-groups: []

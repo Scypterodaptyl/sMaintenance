@@ -55,6 +55,14 @@ public final class Notifier {
                         + field("discord-field-by-off", "Disabled by", automatic ? t("discord-timer", "timer") : String.valueOf(by)));
     }
 
+    public void edited(String scope, String by, String what) {
+        record("EDITED scope=" + scope + " by=" + by + " " + what);
+    }
+
+    public void overdue(String scope) {
+        record("OVERDUE scope=" + scope);
+    }
+
     public void scheduled(String scope, MaintenanceState s) {
         long in = s.getScheduledStart() - System.currentTimeMillis();
         record("SCHEDULED scope=" + scope + " by=" + s.getScheduledBy() + " in=" + TimeFormatter.format(in) + " reason=" + s.getScheduledReason());

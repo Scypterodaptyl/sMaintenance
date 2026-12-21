@@ -65,6 +65,10 @@ class ProxyCommandHandlerTest {
         t.put("already-enabled", "already");
         t.put("extended", "extended {time_left}");
         t.put("not-enabled", "notenabled");
+        t.put("no-schedule", "noschedule");
+        t.put("time-set", "time {time_left}");
+        t.put("time-cleared", "notimer");
+        t.put("reason-set", "reason {reason}");
         h = new ProxyCommandHandler(pm, new Supplier<Messages>() {
             public Messages get() { return new Messages(t, ""); }
         }, new ProxyCommandHandler.ServerDirectory() {
@@ -159,5 +163,59 @@ class ProxyCommandHandlerTest {
         assertTrue(h.complete(src, new String[]{"su"}).contains("survival"));
         assertTrue(h.complete(src, new String[]{"survival", "o"}).containsAll(Arrays.asList("on", "off")));
         assertTrue(h.complete(src, new String[]{"whitelist", "global", "a"}).contains("add"));
+    }
+
+    @Test void editsRunningMaintenance() {
+        h.execute(src, new String[]{"survival", "time", "40m"});
+        assertEquals("OFF survival", out.get(out.size() - 1));
+        pm.manager("survival").enable("a", 0, "x");
+        h.execute(src, new String[]{"survival", "time", "40m"});
+        assertEquals("time 40m", out.get(out.size() - 1));
+        h.execute(src, new String[]{"survival", "time", "none"});
+        assertEquals("notimer", out.get(out.size() - 1));
+        h.execute(src, new String[]{"survival", "reason", "New", "map"});
+        assertEquals("reason New map", out.get(out.size() - 1));
+        h.execute(src, new String[]{"survival", "reason"});
+        assertEquals("reason Technical works", out.get(out.size() - 1));
+        h.execute(src, new String[]{"survival", "time", "soon"});
+        assertEquals("badtime", out.get(out.size() - 1));
+    }
+
+    @Test void editsNeedPermission() {
+        pm.manager("survival").enable("a", 0, "x");
+        allowed = false;
+        h.execute(src, new String[]{"survival", "time", "40m"});
+        h.execute(src, new String[]{"survival", "reason", "y"});
+        assertEquals(0, pm.manager("survival").timeLeft());
+        assertEquals("x", pm.manager("survival").snapshot().getReason());
+    }
+
+    @Test void schedulesByClock() {
+        pm.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        h.execute(src, new String[]{"survival", "schedule", "01:00", "1h", "Update"});
+        assertEquals(3_600_000L - 1_000_000L, pm.manager("survival").startsIn());
+    }
+
+    @Test void overdueTextReplacesTimeLeft() {
+        pm.setOverdueText(() -> "soon");
+        MaintenanceState s = new MaintenanceState();
+        s.setEnabled(true);
+        s.setOverdue(true);
+        assertEquals("soon", pm.placeholders("survival", s).get("time_left"));
+    }
+
+    @Test void historyRecordsActualEnd() {
+        pm.manager("survival").enable("a", 0, "x");
+        pm.manager("survival").disable("b");
+        com.scypter.smaintenance.core.history.HistoryEntry e = pm.history().last(1).get(0);
+        assertEquals("b", e.endedBy);
+        assertEquals(1_000_000L, e.endedAt);
+    }
+
+    @Test void cancelWithoutScheduleDuringMaintenance() {
+        pm.manager("survival").enable("a", 60_000, "x");
+        h.execute(src, new String[]{"survival", "cancel"});
+        assertEquals("noschedule", out.get(out.size() - 1));
+        assertTrue(pm.manager("survival").isEnabled());
     }
 }
